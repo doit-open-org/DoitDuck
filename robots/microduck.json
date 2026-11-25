@@ -76,7 +76,7 @@
       "listen_timeout": "quack_question",
       "fall": "quack_scared", "low_battery": "quack_sad", "estop": "quack_angry"
     },
-    "idle": { "enabled": true, "after_s": 120, "every_s": [60, 180], "pick": ["quack", "quack_sleepy"] }
+    "idle": { "enabled": false, "after_s": 120, "every_s": [60, 180], "pick": ["quack", "quack_sleepy"] }
   },
   "head_presets": {
     "up":    [0, -0.5, 0, 0],

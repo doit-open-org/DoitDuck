@@ -57,7 +57,7 @@ async function checkFirstUse() {
 }
 
 function top(s) {
-  const owner = s.owner !== 'none' ? t('owner.' + s.owner) : '';
+  const owner = !['none', 'web'].includes(s.owner) ? t('owner.' + s.owner) : ''; // the web page: whoever is looking at it
   $('#mode').textContent = t('mode.' + s.mode) + (s.enabled ? ' · ' + t('top.torque') : '');
   $('#mode').classList.toggle('armed', s.enabled);
   $('#owner').hidden = !owner;

@@ -6,9 +6,15 @@ body { min-height: 100vh; padding-bottom: calc(64px + env(safe-area-inset-bottom
 }
 .top .brand { display: flex; align-items: center; gap: .45rem; font-size: 1.05rem; }
 .top .logo { width: 26px; height: 26px; fill: var(--accent); }
-@media (max-width: 400px) { .top .brand span { display: none; } .top #estop { min-width: 72px; } }
-.top #estop { min-width: 84px; }
+.top #estop { min-width: 68px; min-height: 36px; font-size: .92rem; }
 .top #lang { min-height: 34px; padding: 0 .7rem; font-size: .85rem; margin-right: auto; } /* the rest goes right */
+/* A phone: the logo without the name, the chips and the stop button tighter, so the bar stays one line. */
+@media (max-width: 480px) {
+  .top { gap: .3rem; padding: .45rem .5rem; }
+  .top .brand span { display: none; }
+  .top .chip { padding-left: .45rem; padding-right: .45rem; font-size: .8rem; }
+  .top #estop { min-width: 56px; padding-left: .6rem; padding-right: .6rem; }
+}
 .nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex;
   background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
@@ -53,9 +59,11 @@ main { padding: .7rem; display: grid; gap: .7rem; max-width: 1200px; margin: 0 a
   .grid2 { grid-template-columns: 1fr 1fr; align-items: start; }
   .split { grid-template-columns: 320px 1fr; align-items: start; }
 }
-/* A phone on its side: the control page becomes the two sticks with the camera between. */
+/* A phone on its side: the control page becomes the gamepad. */
 @media (orientation: landscape) and (max-height: 520px) {
-  body { padding-bottom: 0; }
+  body { padding-bottom: 0; padding-left: 0; }
+  main { padding: .4rem; }
   .nav { display: none; }
-  .landscape-hide { display: none; }
+  .control { display: block; } /* the gamepad alone, without the columns and gaps of the cards hidden */
+  .landscape-hide, .banner { display: none !important; } /* over a card's own display (.hero, .voice) */
 }
