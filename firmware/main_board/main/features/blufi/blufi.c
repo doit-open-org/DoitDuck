@@ -1,5 +1,6 @@
 /*
- * The BluFi feature: while the hotspot is open (wifi.ap), the duck also takes a
+ * The BluFi feature: while the hotspot is open to set the network up (wifi.ap; not
+ * one kept open by wifi.ap {always: true}, which is the hotspot only), the duck also takes a
  * network over BLE by Espressif's BluFi (the 四博AI mini program), as DTXZ_ and
  * the Wi-Fi MAC with no colons (xiaozhi's Device-Id), e.g. DTXZ_10b06e94224e:
  * the mini program lists only names that start with DTXZ_.
@@ -7,7 +8,7 @@
  * reads its address aloud); the phone hears back once the duck is on it, then as
  * custom data {"code": "571480", "ip": "192.168.1.23", "url": "http://192.168.1.23"}:
  * code is xiaozhi's activation code, "" once activated or with no xiaozhi.
- * Then the hotspot closes, and BLE with it, unless the hotspot is to stay open.
+ * Then the hotspot closes, and BLE with it; a hotspot to stay open stays, BLE stops.
  * components/blufi: the protocol, its security, and the BLE side on BlueZ,
  * which the image's ble-service starts.
  */
@@ -28,7 +29,7 @@
 static os_mutex_t lock = OS_MUTEX_INIT; /* the protocol and the state below */
 static blufi_protocol *protocol;
 static blufi_ble *ble;
-static int hotspot;                     /* the hotspot is opening or up (EV_HOTSPOT_OPENING, EV_HOTSPOT_OPEN) */
+static int hotspot;                     /* a hotspot to set the network up opened (EV_HOTSPOT_OPENING) and is not closed */
 static blufi_sta_config wanted;         /* a network from the phone, for task() to join */
 static int join_wanted, scan_wanted;
 
@@ -205,13 +206,18 @@ static void join_network(const blufi_sta_config *c)
     cJSON_free(text);
     cJSON_Delete(o);
 
-    /* Then the hotspot closes, as the web page closes it, and BLE with it (unless it stays open);
-     * a moment first for the phone to have the data. */
+    /* Then the hotspot closes, as the web page closes it, and BLE with it (a hotspot to stay open stays,
+     * BLE stops); a moment first for the phone to have the data. */
     os_sleep(2);
     cJSON *w = wifi("wifi.status", NULL);
     const int always = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(w, "ap_always"));
     cJSON_Delete(w);
-    if (always) return;
+    if (always) {
+        os_lock(&lock);
+        hotspot = 0;
+        os_unlock(&lock);
+        return;
+    }
     cJSON *off = cJSON_CreateObject();
     cJSON_AddFalseToObject(off, "on");
     cJSON_Delete(wifi("wifi.ap", off));
@@ -252,9 +258,10 @@ static void task(void *arg)
 static void on_event(int ev, const char *text)
 {
     (void)text;
-    if (ev != EV_HOTSPOT_OPENING && ev != EV_HOTSPOT_OPEN && ev != EV_HOTSPOT_CLOSED) return;
+    /* EV_HOTSPOT_OPEN comes for a hotspot to stay open too: not BluFi's. */
+    if (ev != EV_HOTSPOT_OPENING && ev != EV_HOTSPOT_CLOSED) return;
     os_lock(&lock);
-    hotspot = ev != EV_HOTSPOT_CLOSED;
+    hotspot = ev == EV_HOTSPOT_OPENING;
     os_unlock(&lock);
 }
 
