@@ -50,19 +50,21 @@ void app_audio(const int16_t *pcm, int n, void (*recognize)(const int16_t *, int
 void app_watch(void)
 {
     static int mode = -1, phase, skill = -1;
-    static double low_at = -1e9;
+    static int low_alerted;
     os_lock(&d.lock);
     const int m = d.mode, p = d.phase, s = d.skill, on = d.enabled;
-    const int low = d.battery_mv > 0 && d.battery_mv < C.low_battery_mv;
+    const int mv = battery_voltage_mv(os_now());
     os_unlock(&d.lock);
     if (mode >= 0) {
         if (m == MODE_OFF && (mode == MODE_HOLD || mode == MODE_WALK)) event_post(EV_ESTOP, "");
         if (on && phase == PHASE_WALK && p != PHASE_WALK) event_post(EV_FALL, "");
         if (skill >= 0 && s < 0 && p == PHASE_WALK && m == mode) event_post(EV_SKILL_DONE, "");
     }
-    /* The reading wavers around the limit: once in five minutes. */
-    if (low && os_now() - low_at > 300) {
-        low_at = os_now();
+    /* A fresh recovery above the limit rearms the alert. */
+    if (mv >= C.low_battery_mv + 200 && mv > 0) low_alerted = 0;
+    if (!low_alerted && mv > 0 && mv < C.low_battery_mv && !sound_playing()) {
+        low_alerted = 1;
+        printf("battery: low (%d mV, limit %d mV)\n", mv, C.low_battery_mv);
         event_post(EV_LOW_BATTERY, "");
     }
     calib_watch();

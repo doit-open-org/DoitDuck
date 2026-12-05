@@ -209,7 +209,7 @@ static const char *robot_status(int src, const cJSON *p, cJSON *r)
     cJSON_AddNumberToObject(r, "imu_misses", d.imu_misses);
     if (d.have_fb) cJSON_AddNumberToObject(r, "feedback_age_ms", (now - d.rx_time) * 1000);
     else cJSON_AddNullToObject(r, "feedback_age_ms");
-    cJSON_AddNumberToObject(r, "battery_v", d.battery_mv / 1000.0);
+    cJSON_AddNumberToObject(r, "battery_v", battery_voltage_mv(now) / 1000.0);
     cJSON_AddNumberToObject(r, "imu_status", d.imu_status);
     cJSON_AddNumberToObject(r, "imu_cal_result", d.imu_cal_result);
     add_floats(r, "imu_bias", d.imu_bias, 3);

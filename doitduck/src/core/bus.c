@@ -364,8 +364,12 @@ void bus_task(void *arg)
             wait_rx(os_now() + REPLY_WAIT);
             volt_id = -1;
             if (volt_seen && volt_raw > 0) {
+                const double now = os_now();
+                const int mv = volt_raw * 100;
                 os_lock(&d.lock);
-                d.battery_mv = d.battery_mv ? (d.battery_mv * 3 + volt_raw * 100) / 4 : volt_raw * 100;
+                const int prev_mv = battery_voltage_mv(now);
+                d.battery_mv = prev_mv && mv >= BATTERY_MIN_MV ? (prev_mv * 3 + mv) / 4 : mv;
+                d.battery_time = now;
                 os_unlock(&d.lock);
             }
         }

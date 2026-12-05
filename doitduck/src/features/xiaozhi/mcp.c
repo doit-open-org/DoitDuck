@@ -55,7 +55,7 @@ static const char *tool_status(const cJSON *args, char *text, size_t n)
     os_lock(&d.lock);
     snprintf(text, n, "{\"mode\":\"%s\",\"standing\":%s,\"fallen\":%s,\"action\":\"%s\",\"battery_v\":%.2f}",
              MODE_NAMES[d.mode], d.enabled ? "true" : "false", d.phase != PHASE_WALK ? "true" : "false",
-             d.skill >= 0 ? C.p[d.skill].name : "", d.battery_mv / 1000.0);
+             d.skill >= 0 ? C.p[d.skill].name : "", battery_voltage_mv(os_now()) / 1000.0);
     os_unlock(&d.lock);
     return NULL;
 }
@@ -91,7 +91,7 @@ static const char *tool_network(const cJSON *args, char *text, size_t n)
 
 /*
  * As xiaozhi-esp32's self.get_device_status, with what the duck has: the speaker's volume, the battery (2S,
- * low_battery_v empty, 8.4 V full; when the IMU board gives it), the network, the chip's temperature. No screen.
+ * low_battery_v empty, 8.4 V full; measured by the servos), the network, the chip's temperature. No screen.
  */
 static const char *tool_device(const cJSON *args, char *text, size_t n)
 {
@@ -99,7 +99,7 @@ static const char *tool_device(const cJSON *args, char *text, size_t n)
     cJSON *o = cJSON_CreateObject();
     cJSON_AddNumberToObject(cJSON_AddObjectToObject(o, "audio_speaker"), "volume", sound_volume());
     os_lock(&d.lock);
-    const int mv = d.battery_mv;
+    const int mv = battery_voltage_mv(os_now());
     os_unlock(&d.lock);
     if (mv > 0) {
         const int level = (mv - C.low_battery_mv) * 100 / (8400 - C.low_battery_mv);

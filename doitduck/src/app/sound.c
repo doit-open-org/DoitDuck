@@ -249,8 +249,9 @@ void sound_event(int ev)
     os_lock(&lock);
     last_busy = os_now();
     const int k = event_sound[ev][0] ? find(event_sound[ev]) : -1;
-    if (k >= 0) play(k, PRI_EVENT);
+    const int played = k >= 0 && !play(k, PRI_EVENT);
     os_unlock(&lock);
+    if (played) printf("sound: event %s played %s\n", EVENTS[ev], event_sound[ev]);
 }
 
 int sound_muted(void)
@@ -399,13 +400,13 @@ static void idle(double now)
     os_unlock(&d.lock);
     os_lock(&lock);
     if (busy || !idle_on) last_busy = now;
-    if (now - last_busy < idle_after) {
+    if (busy || !idle_on || now - last_busy < idle_after) {
         next_idle = 0;
     } else if (next_idle == 0) {
         next_idle = now + idle_min + (idle_max - idle_min) * rand() / RAND_MAX;
     } else if (now >= next_idle && nidle_pick) {
         const int k = find(idle_pick[rand() % nidle_pick]);
-        if (k >= 0) play(k, PRI_LOW);
+        if (k >= 0 && !play(k, PRI_LOW)) printf("sound: idle played %s\n", sounds[k].name);
         next_idle = now + idle_min + (idle_max - idle_min) * rand() / RAND_MAX;
     }
     os_unlock(&lock);

@@ -19,6 +19,8 @@
 #define MAX_POLICIES 16
 #define OBS_DIM 61
 #define ACT_DIM 14
+/* The 3.3 V USB-powered logic can answer on the servo bus with the 2S supply off. */
+#define BATTERY_MIN_MV 4000
 
 enum { MODE_PREVIEW, MODE_OFF, MODE_HOLD, MODE_WALK, MODE_CALIBRATE, MODE_SERVO, MODE_COUNT };
 enum { PHASE_WALK, PHASE_DEFAULT_POSE, PHASE_GETUP };
@@ -92,8 +94,11 @@ struct duck {
     float grav[3], gyro_rad[3], vel[MAX_MOTORS];
     float feedback_hz;
     uint32_t bus_work_us, bus_overruns;
+    /* Last servo rail voltage, kept for the torque interlock even if the sample expires. */
+    int battery_mv;
+    double battery_time;
     /* IMU board, read once per second. */
-    int imu_status, imu_cal_result, battery_mv;
+    int imu_status, imu_cal_result;
     float imu_bias[3], imu_mount[2];
     /* Torso leveling done on this board (imu_level.json): roll, pitch in deg; result 0 idle, 1 measuring, 2 done, 3 failed. */
     float imu_level[2];
@@ -132,6 +137,13 @@ extern struct robot_cfg C;
 extern struct duck d;
 extern const char *const MODE_NAMES[MODE_COUNT];
 extern const char *const SOURCE_NAMES[SRC_COUNT];
+
+/* With d.lock held. Allow one full poll of the servo IDs before expiring. */
+static inline int battery_voltage_mv(double now)
+{
+    if (d.battery_mv < BATTERY_MIN_MV || now - d.battery_time > C.n + 1.0) return 0;
+    return d.battery_mv;
+}
 
 /* bus.c */
 void bus_task(void *arg);
