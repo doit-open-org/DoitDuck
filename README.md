@@ -43,7 +43,7 @@
 PC 版，不需要板子，用于调试网页和指令：
 
 ```sh
-cmake -S firmware/main_board/pc -B build/pc && cmake --build build/pc
+cmake -S firmware/main_board/V610/pc -B build/pc && cmake --build build/pc
 cd build/pc && ./doitduck          # http://localhost:9527
 ```
 
@@ -51,16 +51,16 @@ Cove-610，需要 V610-App-SDK，在 V610-Apps 根目录执行：
 
 ```sh
 source <V610-App-SDK>/export.sh
-sh tools/build.sh projects/robot/doitduck/firmware/main_board
+sh tools/build.sh projects/robot/doitduck/firmware/main_board/V610
 ```
 
-产物在 `firmware/main_board/out/`。功能开关见 [Kconfig](firmware/main_board/Kconfig) 和 [sdkconfig.defaults](firmware/main_board/sdkconfig.defaults)。
+产物在 `firmware/main_board/V610/out/`。功能开关见 [Kconfig](firmware/main_board/V610/Kconfig) 和 [sdkconfig.defaults](firmware/main_board/V610/sdkconfig.defaults)。
 
 ## 部署
 
 ```sh
 ssh root@<IP> '/etc/init.d/S40app stop'
-tar cf - -C firmware/main_board/out . | ssh root@<IP> 'mkdir -p /root/doitduck && tar xf - -C /root/doitduck'
+tar cf - -C firmware/main_board/V610/out . | ssh root@<IP> 'mkdir -p /root/doitduck && tar xf - -C /root/doitduck'
 scp -r models root@<IP>:/root/doitduck/
 ```
 
@@ -74,7 +74,7 @@ scp -r models root@<IP>:/root/doitduck/
 在线升级：网页「设置 → 升级」上传升级包，保留 `data/`。
 
 ```sh
-sh tools/pack_ota.sh app                                   # 版本号取自 main/app/api.h
+sh tools/pack_ota.sh app                                   # 版本号取自 doitduck/inc/api.h
 sh tools/pack_ota.sh models 1.1 models/microduck_walk.bin  # 只替换同名模型
 ```
 
@@ -184,7 +184,7 @@ python3 tools/import_policy.py policy.onnx manifest.json --host <IP>   # 导入�
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
 | `DOITDUCK_WEB` / `VOICE` / `GESTURE` / `WIFI` / `TOF` / `BLUFI` | 开 | 功能开关 |
-| `DOITDUCK_XIAOZHI` | 开 | 小智，需要 mipk 唤醒和网络 |
+| `DOITDUCK_XIAOZHI` | 开 | 小智，需要语音、MIPK 唤醒、Mbed TLS 和 libopus |
 | `DOITDUCK_GAMEPAD` | 开 | BLE 蓝牙手柄 |
 | `DOITDUCK_ROBOT` | `microduck` | 机身配置 |
 | `DOITDUCK_HTTP_PORT` | 80 | 网页端口 |
@@ -222,12 +222,16 @@ idf.py set-target esp32c2 && idf.py build && idf.py -p <串口> flash monitor
 ## 目录
 
 ```text
-firmware/main_board/   主控程序
-├── main/core/         总线、仲裁、动作、策略推理
-├── main/app/          启动、指令、配置、动作库、标定、事件、叫声
-├── main/features/     web gamepad voice xiaozhi gesture tof wifi blufi
-├── components/        适配层和第三方库
-└── pc/                PC 版构建
+doitduck/                         公共机器人组件
+├── sources.cmake                 公共源码清单
+├── inc/                          业务和平台适配接口
+├── src/                          运动、校准、指令、语音、手势、ToF、小智
+└── third_party/                  cJSON、VL53L5CX 驱动
+firmware/main_board/V610/        Cove-610 hifw 工程
+├── main/                         启动和任务
+│   └── services/                 网页、配网、识别、ToF 和系统服务
+├── components/                   公共组件的 hifw 注册、doitduck_port、BluFi、Mbed TLS
+└── pc/                           PC 版构建
 firmware/imu_board/    IMU 小板固件（ESP-IDF）
 robots/                机身配置
 web/                   网页

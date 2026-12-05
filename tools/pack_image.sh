@@ -6,7 +6,7 @@
 # DoitDuck added to the copy (/root/doitduck, S40app's APP_PATH, S52wifi), and
 # the UBI image made again the way Buildroot makes it. The U-Boot environment
 # boots with 'sdio1-pins none', which the servo bus needs, and no boot delay. Build DoitDuck for
-# the board first (firmware/main_board/out/doitduck).
+# the board first (firmware/main_board/V610/out/doitduck).
 #
 #   sh tools/pack_image.sh [V610-Buildroot]     # default: ../../../.. from here
 #   -> build/image/flash/, for burntool-cli and nand_burn_table.xml
@@ -19,7 +19,7 @@ HOST="$BR/output/host"
 . "$BR/board/cove_610/flash.cfg"
 
 for f in "$BR/output/target/etc/init.d/S40app" "$BR/output/images/flash/nand_burn_table.xml" "$BR/output/build/buildroot-fs/full_devices_table.txt" \
-         "$BR/buildroot/support/scripts/mkusers" "$HOST/bin/fakeroot" "$DUCK/firmware/main_board/out/doitduck"; do
+         "$BR/buildroot/support/scripts/mkusers" "$HOST/bin/fakeroot" "$DUCK/firmware/main_board/V610/out/doitduck"; do
     [ -e "$f" ] || { echo "pack_image: missing $f" >&2; exit 1; }
 done
 
@@ -31,7 +31,7 @@ cp -a "$BR/output/target" "$OUT/target"
 # DoitDuck, started by S40app; Wi-Fi at boot by S52wifi (the network is set from the web page).
 APP="$OUT/target/root/doitduck"
 mkdir -p "$APP/data" "$APP/models"
-cp "$DUCK/firmware/main_board/out/doitduck" "$APP/"
+cp "$DUCK/firmware/main_board/V610/out/doitduck" "$APP/"
 cp -r "$DUCK/web" "$DUCK/robots" "$DUCK/sounds" "$APP/"
 [ -d "$DUCK/models" ] && cp "$DUCK"/models/* "$APP/models/" 2>/dev/null || true
 sed -i 's|^APP_PATH=.*|APP_PATH=/root/doitduck/doitduck|' "$OUT/target/etc/init.d/S40app"

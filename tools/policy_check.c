@@ -1,11 +1,11 @@
 /*
- * Runs the robot's policy code (firmware/main_board/main/core/policy.c) on a file of observations, to
+ * Runs the robot's policy code (doitduck/src/core/policy.c) on a file of observations, to
  * compare with another build or with onnxruntime: obs.f32 holds N x 61 float32,
  * actions.f32 gets N x 14 float32.
  *
- *   M=firmware/main_board
- *   cc -O2 -I$M/main/core -I$M/components/osal -I$M/components/osal/linux tools/policy_check.c \
- *       $M/main/core/policy.c -lm -o policy_check
+ *   M=firmware/main_board/V610
+ *   cc -O2 -Idoitduck/inc -Idoitduck/inc/port -I$M/components/doitduck_port tools/policy_check.c \
+ *       doitduck/src/core/policy.c -lm -o policy_check
  *   ./policy_check weights.bin obs.f32 actions.f32
  */
 #include <stdio.h>
