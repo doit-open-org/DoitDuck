@@ -1,10 +1,7 @@
 #ifndef PAD_H
 #define PAD_H
 
-/*
- * A BLE gamepad, paired through BlueZ (the image's ble-service starts
- * bluetoothd) and read from the Linux input devices (evdev.c).
- */
+/* A platform's BLE gamepad input and pairing. */
 #include <stddef.h>
 #include <stdint.h>
 

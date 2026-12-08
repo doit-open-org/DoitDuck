@@ -10,6 +10,7 @@
  * pad.pair pairs a BLE pad, pad.unpair forgets it (from the web page).
  */
 #include <math.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -35,8 +36,10 @@ static int nbinds;
 static uint32_t mods;                   /* the buttons some binding holds first */
 static const char *active[NBUTTONS];   /* the action a held button started, ended when it is let go */
 static uint32_t prev_buttons;
-static int moving, heading, connected;  /* the last robot.move / robot.head sent was not all zero */
-static const char *pair_state = "";    /* pad.pair: "pairing", then "" (paired) or "not_found" */
+static int moving, heading;            /* the last robot.move / robot.head sent was not all zero */
+static atomic_bool connected;
+static atomic_int pair_state;
+enum { PAIR_IDLE, PAIR_RUNNING, PAIR_NOT_FOUND };
 static const char *missing;            /* pad_missing() at start */
 
 static int configure(const cJSON *section)
@@ -187,12 +190,16 @@ static void disconnected(void)
 {
     connected = 0;
     prev_buttons = 0;
-    for (int i = 0; i < NBUTTONS; i++) {
-        if (active[i]) action(active[i], 0); /* a held mouth closes */
-        active[i] = NULL;
-    }
+    memset(active, 0, sizeof active);
     moving = heading = 0;
-    call("robot.stop", NULL);
+    os_lock(&d.lock);
+    if (d.owner == SRC_PAD) {
+        arb_stop(SRC_PAD, os_now());
+        memset(d.head, 0, sizeof d.head);
+        d.mouth = 0;
+        d.owner = SRC_NONE;
+    }
+    os_unlock(&d.lock);
 }
 
 static void task(void *arg)
@@ -219,7 +226,8 @@ static const char *pad_status(int src, const cJSON *p, cJSON *r)
     cJSON_AddBoolToObject(r, "connected", connected);
     char name[96] = "";
     pad_paired(name, sizeof name);
-    cJSON_AddStringToObject(r, "pair", pair_state);
+    static const char *const states[] = {"", "pairing", "not_found"};
+    cJSON_AddStringToObject(r, "pair", states[atomic_load(&pair_state)]);
     cJSON_AddStringToObject(r, "paired", name);
     cJSON_AddStringToObject(r, "missing", missing ? missing : "");
     cJSON *b = cJSON_AddObjectToObject(r, "buttons");
@@ -233,7 +241,7 @@ static void pair_task(void *arg)
     char name[64];
     const int ok = pad_pair(name, sizeof name) == 0;
     printf("gamepad: %s %s\n", ok ? "paired" : "no pad found to pair", ok ? name : "");
-    pair_state = ok ? "" : "not_found";
+    atomic_store(&pair_state, ok ? PAIR_IDLE : PAIR_NOT_FOUND);
 }
 
 /* Starts pairing, which takes up to a minute; pad.status follows it. */
@@ -242,9 +250,8 @@ static const char *pad_pair_method(int src, const cJSON *p, cJSON *r)
     (void)src;
     (void)p;
     (void)r;
-    if (strcmp(pair_state, "pairing")) {
-        pair_state = "pairing";
-        os_thread(pair_task, NULL, 0, -1);
+    if (atomic_exchange(&pair_state, PAIR_RUNNING) != PAIR_RUNNING) {
+        if (os_thread(pair_task, NULL, 0, -1) != 0) atomic_store(&pair_state, PAIR_NOT_FOUND);
     }
     return NULL;
 }
@@ -254,8 +261,8 @@ static const char *pad_unpair_method(int src, const cJSON *p, cJSON *r)
     (void)src;
     (void)p;
     (void)r;
-    if (!strcmp(pair_state, "pairing")) return "pad_pairing";
-    pair_state = "";
+    if (atomic_load(&pair_state) == PAIR_RUNNING) return "pad_pairing";
+    atomic_store(&pair_state, PAIR_IDLE);
     return pad_unpair() == 0 ? NULL : "pad_unpair";
 }
 

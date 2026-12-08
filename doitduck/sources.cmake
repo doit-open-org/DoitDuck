@@ -3,6 +3,9 @@ set(DOITDUCK_SOURCES
     src/app/app.c src/app/calib.c src/app/config.c src/app/policies.c src/app/sound.c
     src/api/api.c
     third_party/cjson/cJSON.c)
+if(DOITDUCK_GAMEPAD)
+    list(APPEND DOITDUCK_SOURCES src/features/gamepad.c)
+endif()
 if(DOITDUCK_VOICE)
     list(APPEND DOITDUCK_SOURCES src/features/voice.c)
 endif()
