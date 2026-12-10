@@ -182,6 +182,7 @@ void arb_estop(int src, double now)
     (void)now;
     /* In mode off the bus loop disarms and writes torque 0 every tick. */
     if (d.mode != MODE_OFF) reset_motion();
+    if (d.mode == MODE_CALIBRATE) memset(d.cal_done, 0, sizeof d.cal_done);
     d.mode = MODE_OFF;
     d.arm_pending = 0;
     memset(d.twist, 0, sizeof d.twist);

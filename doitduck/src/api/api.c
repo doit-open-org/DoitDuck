@@ -111,6 +111,7 @@ static const struct {
     {"calib_storage", "cannot save the calibration"},
     {"calib_no_undo", "no earlier calibration"},
     {"calib_missing", "no calibration yet"},
+    {"calib_range", "joint zero is too close to the servo's 0..4095 limit for its motion range"},
     {"ota_package", "not an upgrade package of this kind for this board"},
     {"ota_storage", "cannot install the upgrade"},
     {"ota_offset", "the upload was interrupted; upload the package again"},

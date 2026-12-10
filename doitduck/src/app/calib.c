@@ -59,6 +59,19 @@ static uint16_t clamp_raw(int v)
     return (uint16_t)(v < 0 ? 0 : v > 4095 ? 4095 : v);
 }
 
+/* Checks that zero_pos z keeps joint i's full calibration.limits_deg travel inside 0..4095 (or just 0..4095 when force is set). */
+static int zero_in_range(int i, int z, int force)
+{
+    if (z < 0 || z > 4095) return 0;
+    if (force) return 1;
+    const cJSON *lim = cJSON_GetArrayItem(cfg("limits_deg"), i);
+    if (cJSON_GetArraySize(lim) != 2) return 1;
+    const cJSON *lo = cJSON_GetArrayItem(lim, 0), *hi = cJSON_GetArrayItem(lim, 1);
+    if (!cJSON_IsNumber(lo) || !cJSON_IsNumber(hi)) return 1;
+    const int a = raw_from_deg(lo->valuedouble), b = raw_from_deg(hi->valuedouble);
+    return z + (a < b ? a : b) >= 0 && z + (a > b ? a : b) <= 4095;
+}
+
 /* The calibration as saved: with lock held. */
 static cJSON *snapshot(void)
 {
@@ -207,6 +220,7 @@ static const char *calib_enter(int src, const cJSON *p, cJSON *r)
     (void)r;
     os_lock(&d.lock);
     const char *err = arb_set_mode(src, MODE_CALIBRATE, os_now());
+    if (!err && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(p, "reset"))) memset(d.cal_done, 0, sizeof d.cal_done);
     if (!err) d.cal_hold = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(p, "hold"));
     if (!err && d.cal_hold) {
         for (int i = 0; i < C.n; i++) d.cal_target[i] = clamp_raw(d.raw_pos[i]);
@@ -246,12 +260,18 @@ static const char *calib_targets(int src, const cJSON *p, cJSON *r)
 static const char *calib_finish(int src, const cJSON *p, cJSON *r)
 {
     const int i = (int)num(p, "index", -1);
+    const int force = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(p, "force"));
     if (i < 0 || i >= C.n) return "bad_joint";
     const char *err = in_calibration(src, 0);
     if (err) return err;
     os_lock(&lock);
     os_lock(&d.lock);
-    d.zero_pos[i] = clamp_raw(d.raw_pos[i]);
+    if (!zero_in_range(i, d.raw_pos[i], force)) {
+        os_unlock(&d.lock);
+        os_unlock(&lock);
+        return "calib_range";
+    }
+    d.zero_pos[i] = (uint16_t)d.raw_pos[i];
     d.cal_done[i] = 1;
     int done = 1;
     for (int k = 0; k < C.n; k++) done &= d.cal_done[k];
@@ -270,6 +290,7 @@ static const char *calib_finish(int src, const cJSON *p, cJSON *r)
 static const char *calib_capture(int src, const cJSON *p, cJSON *r)
 {
     const int one = (int)num(p, "index", -1);
+    const int force = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(p, "force"));
     if (cJSON_GetObjectItemCaseSensitive(p, "index") && (one < 0 || one >= C.n)) return "bad_joint";
     const char *err = in_calibration(src, 1);
     if (err) return err;
@@ -285,18 +306,27 @@ static const char *calib_capture(int src, const cJSON *p, cJSON *r)
     if (!online) return "servos_offline";
 
     float dev[MAX_MOTORS];
+    uint32_t save_mask = 0;
+    int bad_ids[MAX_MOTORS], nbad = 0;
     for (int i = 0; i < C.n; i++) {
         if (one < 0 || i == one) {
             const cJSON *v = cJSON_GetArrayItem(pose, i);
-            zero[i] = clamp_raw(raw[i] - raw_from_deg(cJSON_IsNumber(v) ? v->valuedouble : 0));
+            const int z = raw[i] - raw_from_deg(cJSON_IsNumber(v) ? v->valuedouble : 0);
+            if (zero_in_range(i, z, force)) {
+                zero[i] = (uint16_t)z;
+                save_mask |= 1u << i;
+            } else {
+                bad_ids[nbad++] = C.id[i];
+            }
         }
         dev[i] = (float)(((int)zero[i] - (int)C.factory_zero[i]) * 360.0 / 4095.0 * C.motor_sign);
     }
+    if (!save_mask) return "calib_range";
     os_lock(&lock);
     os_lock(&d.lock);
     int done = 1;
     for (int i = 0; i < C.n; i++) {
-        if (!(need >> i & 1)) continue;
+        if (!(save_mask >> i & 1)) continue;
         d.zero_pos[i] = zero[i];
         d.cal_done[i] = 1;
     }
@@ -309,6 +339,7 @@ static const char *calib_capture(int src, const cJSON *p, cJSON *r)
     for (int i = 0; i < C.n; i++) z[i] = zero[i];
     cJSON_AddItemToObject(r, "zero_pos", cJSON_CreateIntArray(z, C.n));
     cJSON_AddItemToObject(r, "deviation_deg", cJSON_CreateFloatArray(dev, C.n));
+    if (nbad > 0) cJSON_AddItemToObject(r, "out_of_range", cJSON_CreateIntArray(bad_ids, nbad));
     return err;
 }
 
@@ -380,7 +411,10 @@ static const char *calib_nudge(int src, const cJSON *p, cJSON *r)
     os_lock(&lock);
     os_lock(&d.lock);
     const char *err = d.mode >= MODE_CALIBRATE ? "exit_setup_first" : arb_claim(src, os_now());
-    for (int k = 0; k < n && !err; k++) d.zero_pos[idx[k]] = clamp_raw(d.zero_pos[idx[k]] + raw_from_deg(delta[k]));
+    for (int k = 0; k < n && !err; k++) {
+        if (!zero_in_range(idx[k], (int)d.zero_pos[idx[k]] + raw_from_deg(delta[k]), 1)) err = "calib_range";
+    }
+    for (int k = 0; k < n && !err; k++) d.zero_pos[idx[k]] = (uint16_t)((int)d.zero_pos[idx[k]] + raw_from_deg(delta[k]));
     int zero[MAX_MOTORS];
     for (int i = 0; i < C.n; i++) zero[i] = d.zero_pos[i];
     os_unlock(&d.lock);

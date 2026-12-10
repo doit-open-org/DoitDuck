@@ -11,7 +11,7 @@ const TABS = ['wizard', 'servo', 'data'];
 const STEPS = ['servos', 'imu_bias', 'zero', 'stand'];
 let el, unsub, beat, tab = 'wizard', step = 0, calSteps = {}, s = null;
 // The zero step's way: free (torque off, posed by hand) or hold (the servos hold targets[] with a weak force).
-let found = {}, scanning = false, zeroMode = 'free', targets = [];
+let found = {}, scanning = false, zeroMode = 'free', targets = [], rangeBad = new Set();
 let standBase = null; /* the zeros when the stand step opened, for its "this visit" column */
 const $ = q => el.querySelector(q);
 const names = () => L(store.info.motor_names) || store.info.motors.map(String);
@@ -50,7 +50,7 @@ const mark = (name, ok = true) => act(rpc('calib.mark', {step: name, ok}).then(l
 function renderSteps() {
   $('#steps').innerHTML = STEPS.map((k, i) => `<button data-step="${i}" class="${i === step ? 'on' : ''} ${calSteps[k] ? 'done' : ''}">
     ${calSteps[k] ? '✓ ' : ''}${i + 1}. ${esc(t('step.' + k))}</button>`).join('');
-  if (step !== 2) targets = [];
+  if (step !== 2) { targets = []; rangeBad.clear(); }
   if (step !== 3) standBase = null;
   $('#step-body').innerHTML = [stepServos, stepImu, stepZero, stepStand][step]();
   apply($('#step-body'));
@@ -82,7 +82,8 @@ const stepZero = () => {
     <td class="nowrap"><button data-capture="${i}" data-i18n="wizard.capture_one"></button> <span id="w-done${i}"></span></td></tr>
     ${hold ? `<tr class="sub"><td colspan="4"><input type="range" data-target="${i}" step="1" disabled
       min="${Math.max(0, store.info.factory_zero[i] - 683)}" max="${Math.min(4095, store.info.factory_zero[i] + 683)}"></td></tr>` : ''}`).join('')}</tbody></table>
-  ${hold ? '' : '<div class="row"><button id="w-capture" class="primary" data-i18n="wizard.capture"></button></div>'}<ul id="w-warn" class="check"></ul></div></div>`;
+  ${hold ? '' : '<div class="row"><button id="w-capture" class="primary" data-i18n="wizard.capture"></button></div>'}<ul id="w-warn" class="check"></ul><div id="w-force-row" class="row"></div>
+  <dialog id="w-force-dlg"><p id="w-force-text"></p><div class="row"><button id="w-force-cancel" data-i18n="wizard.cancel"></button><button id="w-force-ok" class="primary" data-i18n="wizard.force_capture"></button></div></dialog></div></div>`;
 };
 
 const stepStand = () => `<p data-i18n="wizard.stand_help"></p>
@@ -140,12 +141,16 @@ function render() {
     if (s.imu_cal_result === 2 && !calSteps.imu_bias) { calSteps.imu_bias = true; mark('imu_bias'); }
   }
   if (tab === 'wizard' && step === 2 && $('#w-dev')) {
-    const pose = cfg.pose_deg || [];
+    const pose = cfg.pose_deg || [], inCal = s.mode === 'calibrate';
+    if (!inCal && rangeBad.size) rangeBad.clear();
     const dev = info.motors.map((_, i) => (s.raw_pos[i] - deg2raw(pose[i] || 0) - info.factory_zero[i]) * 360 / 4095 * info.motor_sign);
-    $('#w-duck').innerHTML = diagramHtml(i => s.mode === 'calibrate' && s.cal_done[i] ? 'ok' : '');
+    $('#w-duck').innerHTML = diagramHtml(i => inCal && rangeBad.has(i) ? 'bad' : inCal && s.cal_done[i] ? 'ok' : '');
     dev.forEach((d, i) => {
+      const done = $('#w-done' + i), bad = inCal && rangeBad.has(i), ok = inCal && !bad && !!s.cal_done[i];
+      $('#w-row' + i).classList.toggle('bad', bad);
       $('#w-off' + i).textContent = `${d >= 0 ? '+' : ''}${d.toFixed(1)}°`;
-      $('#w-done' + i).textContent = s.cal_done[i] ? '✓' : '';
+      done.textContent = bad ? '✗' : ok ? '✓' : '';
+      done.style.color = bad ? 'var(--bad)' : ok ? 'var(--ok)' : '';
     });
   }
   if (tab === 'wizard' && step === 2) el.querySelectorAll('[data-target]').forEach(r => { r.disabled = !targets.length; });
@@ -160,20 +165,101 @@ function render() {
   }
 }
 
+function checkRange(indices) {
+  if (!s) return [];
+  const info = store.info, cfg = info.calibration || {};
+  const pose = cfg.pose_deg || [], lims = cfg.limits_deg || [], badIds = [];
+  for (const i of indices) {
+    const z = s.raw_pos[i] - (zeroMode === 'hold' ? 0 : deg2raw(pose[i] || 0));
+    const lim = lims[i];
+    let bad = z < 0 || z > 4095;
+    if (!bad && lim && lim.length === 2) {
+      const a = deg2raw(lim[0]), b = deg2raw(lim[1]);
+      bad = z + Math.min(a, b) < 0 || z + Math.max(a, b) > 4095;
+    }
+    if (bad) {
+      rangeBad.add(i);
+      badIds.push(info.motors[i]);
+    } else {
+      rangeBad.delete(i);
+    }
+  }
+  render();
+  return badIds;
+}
+
+function showRangeWarn(badIds, p) {
+  const info = store.info, pose = (info.calibration || {}).pose_deg || [];
+  const forceIds = s ? badIds.filter(id => {
+    const i = info.motors.indexOf(id);
+    const z = i >= 0 ? s.raw_pos[i] - (zeroMode === 'hold' ? 0 : deg2raw(pose[i] || 0)) : -1;
+    return z >= 0 && z <= 4095;
+  }) : [];
+  $('#w-warn').innerHTML = `<li class="bad">${esc(t('wizard.out_of_range', {ids: badIds.join(', ')}))}</li>`;
+  const row = $('#w-force-row');
+  if (!row) return;
+  row.innerHTML = forceIds.length && !p.force ? `<button id="w-force">${esc(t('wizard.force_capture'))}</button>` : '';
+  if ($('#w-force')) {
+    $('#w-force').onclick = () => {
+      const dlg = $('#w-force-dlg');
+      $('#w-force-text').textContent = t('wizard.force_confirm', {ids: forceIds.join(', ')});
+      $('#w-force-cancel').onclick = () => dlg.close();
+      $('#w-force-ok').onclick = () => {
+        dlg.close();
+        capture({...p, force: true});
+      };
+      dlg.showModal();
+    };
+  }
+}
+
 // Step 3: records one joint ({index}) or every joint ({}). Held by
 // the servos, a joint's present position is its zero (calib.finish).
 function capture(p) {
+  const indices = p.index !== undefined ? [p.index] : store.info.motors.map((_, i) => i);
   if (zeroMode === 'hold') {
     rpc('calib.finish', p).then(async () => {
+      rangeBad.delete(p.index);
+      if (s && s.cal_done) s.cal_done[p.index] = 1;
       await loadSteps();
+      if ($('#w-force-row')) $('#w-force-row').innerHTML = '';
       $('#w-warn').innerHTML = `<li class="ok">${esc(t('wizard.recorded', {name: names()[p.index]}))}</li>`;
-    }).catch(toast);
+    }).catch(e => {
+      if (e && e.code === 'calib_range') {
+        rangeBad.add(p.index);
+        render();
+        showRangeWarn([store.info.motors[p.index]], p);
+      } else toast(e);
+    });
     return;
   }
-  rpc('calib.capture', p).then(async () => {
+  rpc('calib.capture', p).then(async r => {
+    const badIds = r.out_of_range || [];
+    const badSet = new Set(badIds);
+    for (const i of indices) {
+      if (badSet.has(store.info.motors[i])) rangeBad.add(i);
+      else {
+        rangeBad.delete(i);
+        if (s && s.cal_done) s.cal_done[i] = 1;
+      }
+    }
     await loadSteps();   // redraws the step, so the result goes in after it
-    $('#w-warn').innerHTML = `<li class="ok">${esc(t('wizard.capture_ok'))}</li>`;
-  }).catch(toast);
+    if (badIds.length) showRangeWarn(badIds, p);
+    else {
+      if ($('#w-force-row')) $('#w-force-row').innerHTML = '';
+      $('#w-warn').innerHTML = `<li class="ok">${esc(t('wizard.capture_ok'))}</li>`;
+    }
+  }).catch(e => {
+    if (e && e.code === 'calib_range') {
+      let badIds = checkRange(indices);
+      if (!badIds.length) {
+        for (const i of indices) rangeBad.add(i);
+        badIds = indices.map(i => store.info.motors[i]);
+        render();
+      }
+      showRangeWarn(badIds, p);
+    } else toast(e);
+  });
 }
 
 function wizardClick(e) {
@@ -200,7 +286,11 @@ function wizardClick(e) {
         r.value = v;
       });
     }
-    act(rpc('calib.enter', {hold: zeroMode === 'hold'})); break;
+    rangeBad.clear();
+    if (s && s.cal_done) s.cal_done.fill(0);
+    if ($('#w-warn')) $('#w-warn').innerHTML = '';
+    if ($('#w-force-row')) $('#w-force-row').innerHTML = '';
+    act(rpc('calib.enter', {hold: zeroMode === 'hold', reset: true})); break;
   case 'w-capture': capture({}); break;
   case 'w-hold': act(rpc('robot.set_mode', {mode: 'hold'})); break;
   case 'w-level': act(rpc('calib.imu', {cmd: 2})); break;
@@ -216,7 +306,9 @@ function wizardClick(e) {
   if (b.dataset.zmode) {
     zeroMode = b.dataset.zmode;
     targets = [];
-    if (s && s.mode === 'calibrate') act(rpc('calib.enter'));   // either way starts with torque off
+    rangeBad.clear();
+    if (s && s.cal_done) s.cal_done.fill(0);
+    if (s && s.mode === 'calibrate') act(rpc('calib.enter', {reset: true}));   // either way starts with torque off
     renderSteps();
   }
   if (b.dataset.capture !== undefined) capture({index: +b.dataset.capture});
@@ -249,6 +341,7 @@ function showTab() {
   apply($('#tab'));
   if (tab === 'wizard' || tab === 'data') loadSteps().catch(toast);
   targets = [];
+  rangeBad.clear();
 }
 
 function tabClick(e) {
@@ -312,6 +405,7 @@ export function mount(root) {
 
 export function unmount() {
   scanning = false;
+  rangeBad.clear();
   clearInterval(beat);
   unsub();
   if (s && (s.mode === 'calibrate' || s.mode === 'servo')) rpc(s.mode === 'servo' ? 'servo.exit' : 'calib.exit').catch(() => {});
