@@ -156,6 +156,13 @@ static void add_motor_u16(cJSON *r, const char *key, const uint16_t *v)
     add_ints(r, key, x, C.n);
 }
 
+static void add_motor_i16(cJSON *r, const char *key, const int16_t *v)
+{
+    int x[MAX_MOTORS];
+    for (int i = 0; i < C.n; i++) x[i] = v[i];
+    add_ints(r, key, x, C.n);
+}
+
 /* ---- robot ---- */
 
 static const char *robot_info(int src, const cJSON *p, cJSON *r)
@@ -232,7 +239,7 @@ static const char *robot_status(int src, const cJSON *p, cJSON *r)
     add_floats(r, "angles", d.angle, C.n);
     add_floats(r, "targets", d.target, C.n);
     add_floats(r, "velocities", d.vel, C.n);
-    add_motor_u16(r, "raw_pos", d.raw_pos);
+    add_motor_i16(r, "raw_pos", d.raw_pos);
     add_motor_u16(r, "zero_pos", d.zero_pos);
     add_motor_u16(r, "cal_targets", d.cal_target);
     add_ints(r, "cal_done", d.cal_done, C.n);

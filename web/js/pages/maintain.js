@@ -191,7 +191,7 @@ function wizardClick(e) {
   case 'w-enter':
     // Held, the servos start where they are: no jump.
     if (zeroMode === 'hold') {
-      targets = [...s.raw_pos];
+      targets = s.raw_pos.map(v => Math.max(0, Math.min(4095, v)));
       // A joint already past the slider's range widens it, so the first drag does not jump.
       el.querySelectorAll('[data-target]').forEach(r => {
         const v = targets[+r.dataset.target];

@@ -208,7 +208,9 @@ static const char *calib_enter(int src, const cJSON *p, cJSON *r)
     os_lock(&d.lock);
     const char *err = arb_set_mode(src, MODE_CALIBRATE, os_now());
     if (!err) d.cal_hold = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(p, "hold"));
-    if (!err && d.cal_hold) memcpy(d.cal_target, d.raw_pos, sizeof d.cal_target);
+    if (!err && d.cal_hold) {
+        for (int i = 0; i < C.n; i++) d.cal_target[i] = clamp_raw(d.raw_pos[i]);
+    }
     os_unlock(&d.lock);
     return err;
 }
@@ -249,7 +251,7 @@ static const char *calib_finish(int src, const cJSON *p, cJSON *r)
     if (err) return err;
     os_lock(&lock);
     os_lock(&d.lock);
-    d.zero_pos[i] = d.raw_pos[i];
+    d.zero_pos[i] = clamp_raw(d.raw_pos[i]);
     d.cal_done[i] = 1;
     int done = 1;
     for (int k = 0; k < C.n; k++) done &= d.cal_done[k];
@@ -273,7 +275,8 @@ static const char *calib_capture(int src, const cJSON *p, cJSON *r)
     if (err) return err;
     const cJSON *pose = cfg("pose_deg");
     const uint32_t need = one >= 0 ? 1u << one : (1u << C.n) - 1;
-    uint16_t raw[MAX_MOTORS], zero[MAX_MOTORS];
+    int16_t raw[MAX_MOTORS];
+    uint16_t zero[MAX_MOTORS];
     os_lock(&d.lock);
     const int online = (d.servo_mask & need) == need;
     memcpy(raw, d.raw_pos, sizeof raw);
@@ -287,7 +290,7 @@ static const char *calib_capture(int src, const cJSON *p, cJSON *r)
             const cJSON *v = cJSON_GetArrayItem(pose, i);
             zero[i] = clamp_raw(raw[i] - raw_from_deg(cJSON_IsNumber(v) ? v->valuedouble : 0));
         }
-        dev[i] = (float)((zero[i] - C.factory_zero[i]) * 360.0 / 4095.0 * C.motor_sign);
+        dev[i] = (float)(((int)zero[i] - (int)C.factory_zero[i]) * 360.0 / 4095.0 * C.motor_sign);
     }
     os_lock(&lock);
     os_lock(&d.lock);

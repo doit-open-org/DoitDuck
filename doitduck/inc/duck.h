@@ -89,7 +89,7 @@ struct duck {
     uint32_t servo_mask;
     float acc[3], gyro[3];              /* m/s^2, deg/s, body axes */
     float angle[MAX_MOTORS];            /* deg */
-    uint16_t raw_pos[MAX_MOTORS];
+    int16_t raw_pos[MAX_MOTORS];
     int fusion_ok;
     float grav[3], gyro_rad[3], vel[MAX_MOTORS];
     float feedback_hz;

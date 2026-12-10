@@ -52,7 +52,7 @@ static void level(float v[3], const float deg[2])
 static uint8_t rx_buf[32];
 static int rx_state, rx_len, rx_data_len, rx_done;
 static uint32_t rx_mask, all_mask;
-static uint16_t pos_raw[MAX_MOTORS];
+static int16_t pos_raw[MAX_MOTORS];
 static int16_t vel_raw[MAX_MOTORS];
 static int ping_id = -1, ping_seen, read_id = -1, read_seen, read_pos;
 static int volt_id = -1, volt_seen, volt_raw;
@@ -178,8 +178,9 @@ static void parse_byte(uint8_t b)
         }
         /* Only accept the requested 6-byte status, with no device error. */
         if (rx_data_len != 8 || rx_buf[4] != 0) break;
-        const uint16_t pos = (uint16_t)(rx_buf[5] | rx_buf[6] << 8);
-        /* Present speed: bit 15 is direction, bits 0-14 are magnitude. */
+        /* Present position and speed: bit 15 is sign, bits 0-14 are magnitude. */
+        const uint16_t raw_p = (uint16_t)(rx_buf[5] | rx_buf[6] << 8);
+        const int16_t pos = (int16_t)((raw_p & 0x8000) ? -(raw_p & 0x7FFF) : raw_p);
         const uint16_t speed = (uint16_t)(rx_buf[7] | rx_buf[8] << 8);
         if (sid == read_id) {
             read_seen = rx_done = 1;
@@ -257,7 +258,7 @@ void bus_task(void *arg)
     }
     set_run_kp_kd();
     os_lock(&d.lock);
-    memcpy(pos_raw, d.zero_pos, sizeof pos_raw);
+    for (int i = 0; i < C.n; i++) pos_raw[i] = (int16_t)d.zero_pos[i];
     os_unlock(&d.lock);
     os_unlock(&d.bus_lock);
 
@@ -322,7 +323,7 @@ void bus_task(void *arg)
         scs_write(0xFE, 0x82, req, 2 + C.n);
         wait_rx(os_now() + REPLY_WAIT);
         const uint32_t mask = rx_mask;
-        uint16_t pos[MAX_MOTORS];
+        int16_t pos[MAX_MOTORS];
         float vel[MAX_MOTORS];
         memcpy(pos, pos_raw, sizeof pos);
         for (int i = 0; i < C.n; i++) vel[i] = vel_raw[i] * 50.0f * (360.0f / 4096.0f) * C.motor_sign;
@@ -476,7 +477,7 @@ void bus_task(void *arg)
         memcpy(d.gyro, gyro, sizeof gyro);
         for (int i = 0; i < C.n; i++) {
             d.raw_pos[i] = pos[i];
-            d.angle[i] = (float)(pos[i] - d.zero_pos[i]) * 360.0f / 4095.0f * C.motor_sign;
+            d.angle[i] = (float)((int)pos[i] - (int)d.zero_pos[i]) * 360.0f / 4095.0f * C.motor_sign;
         }
         d.fusion_ok = fusion_ok;
         memcpy(d.grav, grav, sizeof grav);
