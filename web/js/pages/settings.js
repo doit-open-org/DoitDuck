@@ -13,6 +13,20 @@ const $ = s => el.querySelector(s);
 const kv = rows => `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(t(k))}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 const call = c => `${c.call}${c.params ? ' ' + JSON.stringify(c.params) : ''}`;
 
+async function readTar(file) {
+  // The .tar: 512-byte headers, the name at 0 and the size (octal) at 124, each followed by its data.
+  const tar = new Uint8Array(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const text = b => new TextDecoder().decode(b).replace(/\0[^]*$/, '');
+  let manifest = null;
+  for (let off = 0; off + 512 <= tar.length && tar[off];) {
+    const size = parseInt(text(tar.subarray(off + 124, off + 136)), 8) || 0;
+    if (text(tar.subarray(off, off + 100)).replace(/^\.\//, '') === 'version.json')
+      manifest = JSON.parse(text(tar.subarray(off + 512, off + 512 + size)));
+    off += 512 + Math.ceil(size / 512) * 512;
+  }
+  return {tar, manifest};
+}
+
 // An upgrade package of this kind (app or models, tools/pack_ota.sh): its version.json is read here first, to
 // show what changes, then the package goes in 1 MB pieces, base64, one POST each (the device takes 4 MB at most);
 // the last one installs it. Once the program has started again and the page is back on line, it loads again.
@@ -21,15 +35,7 @@ async function upgrade(kind) {
   if (!file) return toast(t('settings.ota_need'));
   const buttons = el.querySelectorAll('[data-ota]');
   try {
-    // The .tar: 512-byte headers, the name at 0 and the size (octal) at 124, each followed by its data.
-    const tar = new Uint8Array(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    const text = b => new TextDecoder().decode(b).replace(/\0[^]*$/, '');
-    let m = null;
-    for (let off = 0; off + 512 <= tar.length && tar[off];) {
-      const size = parseInt(text(tar.subarray(off + 124, off + 136)), 8) || 0;
-      if (text(tar.subarray(off, off + 100)).replace(/^\.\//, '') === 'version.json') m = JSON.parse(text(tar.subarray(off + 512, off + 512 + size)));
-      off += 512 + Math.ceil(size / 512) * 512;
-    }
+    const {manifest: m} = await readTar(file);
     if (!m || m.kind !== kind) return toast(t('settings.ota_wrong'));
     const now = await rpc('system.versions');
     const changes = kind === 'app' ? `${now.app} → ${m.version}`

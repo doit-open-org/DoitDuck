@@ -91,6 +91,7 @@
  "err.ota_libs": "The board image lacks libraries this program needs; update the image first",
  "err.ota_offset": "The upload was interrupted; upload the package again",
  "err.ota_storage": "Cannot install the upgrade",
+ "err.ota_busy": "An update or factory reset is in progress",
  "err.not_calibrating": "Not in calibration",
  "err.not_in_servo_mode": "Not in servo setup",
  "err.nudge_too_big": "At most 5 degrees per nudge",

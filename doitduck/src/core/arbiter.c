@@ -60,6 +60,7 @@ const char *arb_set_mode(int src, int mode, double now)
         arb_estop(src, now);
         return NULL;
     }
+    if (d.maintenance) return "ota_busy";
     const char *err = busy(src, now);
     if (err) return err;
     if (mode == cur) {

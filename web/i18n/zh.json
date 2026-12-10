@@ -91,6 +91,7 @@
  "err.ota_libs": "固件镜像缺少新程序需要的库，请先升级镜像",
  "err.ota_offset": "上传中断了，请重新上传升级包",
  "err.ota_storage": "安装升级失败",
+ "err.ota_busy": "设备正在升级或恢复出厂",
  "err.not_calibrating": "不在标定模式",
  "err.not_in_servo_mode": "不在舵机设置模式",
  "err.nudge_too_big": "每次微调不超过 ±5°",

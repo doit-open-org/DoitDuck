@@ -106,6 +106,7 @@ struct duck {
 
     /* Written by the policy loop and the services. */
     int mode, generation;
+    int maintenance;                    /* prevent torque and setup during firmware update */
     uint16_t zero_pos[MAX_MOTORS];
     int cal_hold;                       /* calibration: the servos hold cal_target with a weak force; else torque is off */
     uint16_t cal_target[MAX_MOTORS];

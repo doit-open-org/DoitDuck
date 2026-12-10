@@ -30,6 +30,7 @@ static const struct {
     {"setup_web_only", "calibration and servo setup start from the web page only"},
     {"exit_setup_first", "leave calibration or servo setup first"},
     {"torque_off_first", "turn torque off first"},
+    {"ota_busy", "an update or factory reset is in progress"},
     {"no_feedback", "no feedback from the servos or the IMU"},
     {"imu_offline", "the IMU is offline"},
     {"battery_low", "battery low, charge it before turning torque on"},
