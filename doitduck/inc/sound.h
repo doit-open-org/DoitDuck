@@ -21,7 +21,9 @@ void sound_speech_stop(void);      /* drops the queued speech at once */
 /* The speaker's volume, 0..100, on everything played (speech and sounds); kept across restarts. */
 int sound_volume(void);
 void sound_set_volume(int v);
-void sound_say_ap(void);            /* "开始配网", queued as speech (at boot, once the speaker opens) */
+/* "开始配网，设备是" and the last four of name (a MAC's digits, as in "DoitDuck-1FE2"), said from a thread of its
+ * own, at boot once the speaker opens; "" for "开始配网" alone. */
+void sound_say_ap(const char *name);
 void sound_say_ip(const char *ip);  /* "配网成功，请使用浏览器访问" and the address, queued as speech */
 
 extern const struct api_method SOUND_METHODS[];

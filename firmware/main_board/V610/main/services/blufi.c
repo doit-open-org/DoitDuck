@@ -239,7 +239,7 @@ static void task(void *arg)
         os_unlock(&lock);
         if (open && !ble && os_now() >= retry_at) {
             char mac[18], name[24] = "DTXZ_";
-            os_device_id(mac);
+            if (os_device_id(mac) != 0) continue; /* at boot the radio comes later */
             int n = 5;
             for (int i = 0; mac[i]; i++) {
                 if (mac[i] != ':') name[n++] = mac[i];

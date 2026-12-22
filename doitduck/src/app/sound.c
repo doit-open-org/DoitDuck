@@ -75,7 +75,6 @@ static double clip_start, clip_end;
 static uint8_t speech_env[SPEECH_ENV];
 static int speech_count, speech_acc_n;
 static double speech_start, speech_end, speech_acc;
-static double ap_asked; /* "开始配网" asked for before the speaker was open (at boot): said once it is, within 30 s */
 /* The mouth angle we last set, or -1 while the mouth is not ours. Only the microphone thread touches it. */
 static float mouth_set = -1;
 static double last_busy, next_idle, next_idle_check, last_by[SRC_COUNT];
@@ -334,13 +333,17 @@ void sound_speech_stop(void)
     audio_flush();
 }
 
+/* The clips: 0 to 15 the hexadecimal digits. */
+enum { SAY_DOT = 16, SAY_IP, SAY_AP, SAY_DEVICE, SAY_COUNT };
+
 /* Clip k of sounds/say/ (gen_say.py) queued as speech, 60 ms at a time as xiaozhi's comes; each read once and kept.
  * -1 when the speaker took none of it (not open yet). */
 static int say(int k)
 {
-    static const char *const SAY[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "dot", "ip", "ap"};
-    static const int16_t *pcm[13];
-    static int len[13];
+    static const char *const SAY[SAY_COUNT] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
+                                               "dot", "ip", "ap", "device"};
+    static const int16_t *pcm[SAY_COUNT];
+    static int len[SAY_COUNT];
     if (!pcm[k]) {
         char path[32];
         size_t size = 0;
@@ -355,19 +358,34 @@ static int say(int k)
     return 0;
 }
 
-void sound_say_ap(void)
+static void say_ap(void *arg)
 {
-    if (say(12) == 0) return;
-    os_lock(&lock);
-    ap_asked = os_now();
-    os_unlock(&lock);
+    char *tail = arg;
+    /* At boot the speaker opens some seconds after the hotspot. */
+    const double until = os_now() + 30;
+    int silent;
+    while ((silent = say(SAY_AP)) && os_now() < until) os_sleep(0.2);
+    if (!silent && tail[0]) {
+        say(SAY_DEVICE);
+        for (const char *c = tail; *c; c++) say(*c <= '9' ? *c - '0' : (*c | 0x20) - 'a' + 10);
+    }
+    free(tail);
+}
+
+void sound_say_ap(const char *name)
+{
+    const size_t n = strlen(name);
+    char *tail = calloc(1, 5);
+    if (!tail) return;
+    if (n >= 4 && strspn(name + n - 4, "0123456789abcdefABCDEF") == 4) memcpy(tail, name + n - 4, 4);
+    if (os_thread(say_ap, tail, 0, -1) != 0) free(tail);
 }
 
 void sound_say_ip(const char *ip)
 {
-    say(11);
+    say(SAY_IP);
     for (; *ip; ip++) {
-        if (*ip == '.' || (*ip >= '0' && *ip <= '9')) say(*ip == '.' ? 10 : *ip - '0');
+        if (*ip == '.' || (*ip >= '0' && *ip <= '9')) say(*ip == '.' ? SAY_DOT : *ip - '0');
     }
 }
 
@@ -424,13 +442,7 @@ void sound_tick(void)
         const int i = (int)((now - clip_start) / ENV_S);
         level = i < clip_nenv ? clip_env[i] : 0;
     }
-    const int say_ap = ap_asked > 0 && now - ap_asked < 30;
-    ap_asked = 0;
     os_unlock(&lock);
-    if (say_ap) {
-        printf("sound: the speaker is open, saying 开始配网\n");
-        say(12);
-    }
     mouth(level);
     idle(now);
 }

@@ -22,6 +22,7 @@
  */
 #define _DEFAULT_SOURCE /* popen, kill, fileno, SO_BINDTODEVICE */
 #include <arpa/inet.h>
+#include <ctype.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
@@ -31,6 +32,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "duck.h"
 #include "event.h"
 #include "feature.h"
 #include "osal.h"
@@ -313,6 +315,18 @@ static const char *wifi_forget(int src, const cJSON *p, cJSON *r)
 
 /* ---- the hotspot ---- */
 
+/* The hotspot's name from the MAC; 0 while the radio is not there yet, as at boot (then its digits are 0000). */
+static int name_hotspot(void)
+{
+    char mac[18];
+    const int known = os_device_id(mac) == 0;
+    os_lock(&lock);
+    snprintf(ap_ssid, sizeof ap_ssid, "DoitDuck-0000");
+    for (int i = 0, k = 12; known && i < 4; i++, k += k == 13 ? 2 : 1) ap_ssid[9 + i] = (char)toupper((unsigned char)mac[k]);
+    os_unlock(&lock);
+    return known;
+}
+
 /* A DHCP reply (OFFER or ACK) to a request, the address AP_IP's subnet .10 + lease. */
 static int dhcp_reply(const uint8_t *q, uint8_t *a, int type, int lease)
 {
@@ -346,11 +360,21 @@ static int global(const char *args)
     return strncmp(out, "OK", 2) == 0 ? 0 : -1;
 }
 
-/* The hotspot, from opening to closing: AP_IF and its DHCP server until it is to close. */
+/* The hotspot, from opening to closing: AP_IF and its DHCP server until it is to close. arg: not named yet. */
 static void hotspot(void *arg)
 {
-    (void)arg;
     char out[1024];
+    if (arg) {
+        int known = 0;
+        for (int i = 0; i < 60 && !known; i++) {
+            os_sleep(0.5);
+            known = name_hotspot();
+        }
+        os_lock(&lock);
+        const int always = ap_always;
+        os_unlock(&lock);
+        if (!always) sound_say_ap(known ? ap_ssid : "");
+    }
     /* At boot wpa_supplicant may not be running yet; one started without GLOBAL (an older S52wifi) starts again with it. */
     for (int i = 0; i < 30 && access(GLOBAL, F_OK) != 0; i++) os_sleep(1);
     if (access(GLOBAL, F_OK) != 0) {
@@ -469,7 +493,6 @@ static void hotspot(void *arg)
  * {always: true} opens it to stay open, across restarts too, {always: false} closes it. */
 static const char *wifi_ap(int src, const cJSON *p, cJSON *r)
 {
-    (void)src;
     const cJSON *a = cJSON_GetObjectItemCaseSensitive(p, "always");
     const cJSON *o = cJSON_GetObjectItemCaseSensitive(p, "on");
     const int on = cJSON_IsBool(o) ? cJSON_IsTrue(o) : !cJSON_IsFalse(a);
@@ -486,23 +509,18 @@ static const char *wifi_ap(int src, const cJSON *p, cJSON *r)
     } else if (was) {
         ap_leave = 1;
     }
-    if (on && !was) {
-        unsigned m[6] = {0};
-        FILE *f = fopen("/sys/class/net/" IFACE "/address", "r");
-        if (f) {
-            if (fscanf(f, "%x:%x:%x:%x:%x:%x", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) != 6) m[4] = m[5] = 0;
-            fclose(f);
-        }
-        snprintf(ap_ssid, sizeof ap_ssid, "DoitDuck-%02X%02X", m[4], m[5]);
-    }
     os_unlock(&lock);
+    const int named = !on || was || name_hotspot();
     if (always != was_always) store_kv_set("wifi_ap.txt", always ? "1" : "0");
-    /* Setting the network up starts (not for a hotspot that stays open): xiaozhi stops talking, then it is said at once. */
+    /* Setting the network up starts (not for a hotspot that stays open): xiaozhi stops talking, then it is said, with
+     * the end of the name (BluFi's ends the same), so it is found among others. */
     if (on && !was && !always) {
         event_post(EV_HOTSPOT_OPENING, "");
-        sound_say_ap();
+        if (named) sound_say_ap(ap_ssid);
     }
-    if (on && !was) os_thread(hotspot, NULL, 0, -1);
+    /* Asked for aloud with the hotspot open already: its name again. */
+    if (on && was && src == SRC_VOICE) sound_say_ap(ap_ssid);
+    if (on && !was) os_thread(hotspot, named ? NULL : ap_ssid, 0, -1);
     cJSON_AddStringToObject(r, "ssid", ap_ssid);
     cJSON_AddStringToObject(r, "url", "http://" AP_IP "/");
     cJSON_AddBoolToObject(r, "always", always);
