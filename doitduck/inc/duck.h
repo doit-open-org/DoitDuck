@@ -67,6 +67,7 @@ struct robot_cfg {
     int imu_map[3];                     /* body axis k = imu_sign[k] * IMU board axis imu_map[k] */
     float imu_sign[3];
     float vmax[SRC_COUNT][3];           /* per source |vx|, |vy|, |wz| */
+    float accel[3];                     /* vx, vy, wz gain at most this per second, and lose twice it; 0: at once */
     float fall_deg, fall_s, stand_deg, stand_s, hold_s;
     int low_battery_mv;
     /* The policy table, changed at run time by imports, under d.lock: entries in use, the walk and get-up ones or -1. */

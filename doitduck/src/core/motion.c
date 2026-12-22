@@ -99,8 +99,21 @@ static void end_skill(void)
     d.needs_reset = 1;
 }
 
+/*
+ * The walking speed v one step nearer to the asked one: a stick pushed all the way at once would tip the duck over.
+ * It slows down twice as fast as it speeds up, and turns around through zero.
+ */
+static float ramp(float v, float want, float accel)
+{
+    if (accel <= 0) return want;
+    const float to = v * want < 0 ? 0 : want;
+    const float most = accel * (float)PERIOD * (fabsf(to) < fabsf(v) ? 2 : 1);
+    return fabsf(to - v) <= most ? to : v + copysignf(most, to - v);
+}
+
 static void step(void)
 {
+    static float walk[3];   /* the ramped velocity the walk policy was last given */
     float obs[OBS_DIM] = {0}, target[MAX_MOTORS], twist[3], head[4], grav[3], gyro[3];
     float angle[MAX_MOTORS], vel[MAX_MOTORS];
     const double now = os_now();
@@ -161,6 +174,10 @@ static void step(void)
     /* With no walk or get-up policy imported, nothing runs: the duck can only preview or hold the default pose. */
     const int inferring = (mode == MODE_PREVIEW || mode == MODE_WALK) && valid && policy >= 0;
     if (inferring) d.needs_reset = 0;
+    if (!inferring || reset || sk || phase != PHASE_WALK) memset(walk, 0, sizeof walk);
+    if (inferring && !sk && phase == PHASE_WALK) {
+        for (int k = 0; k < 3; k++) twist[k] = walk[k] = ramp(walk[k], twist[k], C.accel[k]);
+    }
     /* app/policies.c leaves these weights alone until the loop lets go of them below. */
     if (inferring && phase != PHASE_DEFAULT_POSE) d.infer_policy = policy;
     memcpy(grav, d.grav, sizeof grav);

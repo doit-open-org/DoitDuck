@@ -83,7 +83,7 @@ python3 tools/import_policy.py policy.onnx manifest.json --host <IP>   # 导入�
 | `policy.policies` | 动作列表；`doitduck` 字段可设标签、平滑 `alpha`、张嘴 `mouth_deg` / `mouth_until`、`hold_recovery`、`home_deg` |
 | `policy.smoothing` / `smoothing_head` | 腿、头的动作平滑默认值 |
 | `policy.fall` / `stand` | 摔倒和站稳判定 |
-| `limits` | 各控制来源的最大速度 |
+| `limits` | 各控制来源的最大速度 `[前后, 平移, 转向]`（m/s、m/s、rad/s）；`accel` 是每秒最多增加的速度，减速快一倍，0 为不限制 |
 | `voice` / `gesture` / `gamepad` / `head_presets` | 语音命令、手势、手柄按键、头部预设 |
 | `sounds` | 事件叫声和主动叫 |
 | `low_battery_v` | 低电量阈值（默认 6.6 V），低于时提示，且不能上力 |

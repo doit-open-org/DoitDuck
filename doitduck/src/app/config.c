@@ -121,6 +121,7 @@ int config_load_robot(const char *name)
     for (int s = SRC_PAD; s < SRC_COUNT; s++) {
         if (numbers(lim, SOURCE_NAMES[s], C.vmax[s], 3)) return -1;
     }
+    if (cJSON_GetObjectItemCaseSensitive(lim, "accel") && numbers(lim, "accel", C.accel, 3)) return -1;
     C.low_battery_mv = (int)(number(robot_root, "low_battery_v", 6.6) * 1000);
     d.alpha_leg = d.alpha_head = (float)number(pol, "smoothing", 0.45);
     d.alpha_head = (float)number(pol, "smoothing_head", d.alpha_head);
