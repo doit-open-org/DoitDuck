@@ -19,8 +19,10 @@ struct httpd_routes {
 
 /* Serves on port from a thread of its own; 0 once listening. */
 int httpd_start(int port, const struct httpd_routes *routes);
-/* One message, text or binary; 0 on success. A receiver that stops reading for 2 s fails it. */
+/* One message, text or binary; 0 on success. A receiver that stops reading for 5 s fails it. */
 int httpd_ws_send(int ws, int binary, const void *data, size_t len);
+/* Bytes sent to the session that its receiver has not taken yet: how far behind a slow one is. */
+int httpd_ws_queued(int ws);
 /*
  * Waits up to timeout seconds (< 0: no limit) for a message: 1 text, 2 binary,
  * with *data (NUL-terminated, freed with free()) and *len; 0 on timeout; -1 when closed.

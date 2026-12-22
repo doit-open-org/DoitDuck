@@ -5,6 +5,7 @@ import {rpc} from '../rpc.js';
 import {store, subscribe, has} from '../store.js';
 import {t, tr, L, esc, apply, resultText} from '../i18n.js';
 import {toast, act} from '../components/toast.js';
+import {canPlay, play} from '../components/h264.js';
 import {joystick} from '../components/joystick.js';
 import {attitudeHtml, showAttitude} from '../components/attitude.js';
 
@@ -151,41 +152,26 @@ function stop() {
   el.querySelectorAll('.pad .pk.down').forEach(k => { k.classList.remove('down'); press(k.dataset.key, false); });
 }
 
+// Off, opening (its player loads) or on: cam is null, {} or {stop}.
 function toggleCamera() {
   if (cam) {
-    cam.ws.close();
-    cam.mux.destroy();
+    if (cam.stop) cam.stop();
     cam = null;
     $('#cam').hidden = true;
     $('#cam-btn').textContent = t('control.camera_on');
     $('#pad-cam-btn').hidden = false;
     return;
   }
-  if (!window.JMuxer) {
-    const s = document.createElement('script');
-    s.src = 'vendor/jmuxer.min.js';
-    s.onload = toggleCamera;
-    document.head.append(s);
-    return;
-  }
-  const v = $('#cam');
-  const mux = new window.JMuxer({node: v, mode: 'video', fps: 15, flushingTime: 0, maxDelay: 500});
-  const ws = new WebSocket(`ws://${location.host}/video`);
-  ws.binaryType = 'arraybuffer';
-  let last = 0;
-  ws.onmessage = e => {
-    // Each frame lasts as long as it took to arrive, so playback keeps pace and no backlog builds up.
-    const now = performance.now(), duration = last ? Math.min(Math.max(now - last, 20), 200) : 1000 / 15;
-    last = now;
-    mux.feed({video: new Uint8Array(e.data), duration});
-    const b = v.buffered, behind = b.length ? b.end(b.length - 1) - v.currentTime : 0;
-    v.playbackRate = behind > 0.3 ? 1.25 : 1;
-  };
-  ws.onclose = () => { if (cam && cam.ws === ws) toggleCamera(); };
-  cam = {ws, mux};
+  if (!canPlay()) return toast(t('control.camera_unsupported'));
+  const mine = cam = {}, v = $('#cam');
   v.hidden = false;
   $('#cam-btn').textContent = t('control.camera_off');
   $('#pad-cam-btn').hidden = true;
+  const failed = () => { if (cam === mine) { toggleCamera(); toast(t('control.camera_failed')); } };
+  play(v, `ws://${location.host}/video`, failed).then(p => {
+    if (cam === mine) mine.stop = p.stop;
+    else p.stop(); /* turned off, or the page left, while it opened */
+  }, failed);
 }
 
 // The camera's picture in the gamepad when sideways, in its card otherwise; a moved video pauses, so it plays again.

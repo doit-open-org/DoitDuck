@@ -8,11 +8,13 @@
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/sendfile.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -138,7 +140,9 @@ static int ws_send(int fd, int opcode, const char *data, size_t len)
         for (int i = 0; i < 8; i++) head[2 + i] = (uint8_t)((uint64_t)len >> (56 - 8 * i));
         n = 10;
     }
-    return send_all(fd, head, n) || send_all(fd, data, len) ? -1 : 0;
+    /* Together with the data, in one packet. */
+    if (send(fd, head, n, MSG_NOSIGNAL | (len ? MSG_MORE : 0)) != (ssize_t)n) return -1;
+    return send_all(fd, data, len);
 }
 
 /* Reads one frame into a malloc'd buffer; returns the opcode, or -1 when the connection is gone. */
@@ -175,6 +179,12 @@ static int ws_read(int fd, char **data, size_t *len)
 int httpd_ws_send(int ws, int binary, const void *data, size_t len)
 {
     return ws_send(ws, binary ? 2 : 1, data, len);
+}
+
+int httpd_ws_queued(int ws)
+{
+    int n = 0;
+    return ioctl(ws, TIOCOUTQ, &n) == 0 ? n : 0;
 }
 
 int httpd_ws_recv(int ws, char **data, size_t *len, double timeout)
@@ -299,9 +309,12 @@ static void handle(void *arg)
 
     if (header(req, "\r\nSec-WebSocket-Key:", value, sizeof value)) {
         ws_accept(fd, value);
-        /* A viewer that stops reading for 2 s is dropped rather than holding up the others. */
-        const struct timeval snd = {2, 0};
+        /* A page that takes nothing for this long is gone (each has a thread of its own, so it holds up no other). */
+        const struct timeval snd = {5, 0};
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &snd, sizeof snd);
+        /* The end of a video frame leaves at once, not when the phone acknowledges the rest (it may take its time). */
+        const int one = 1;
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
         routes->ws(fd, path);
     } else if (!strncmp(path, "/api/", 5)) {
         int ok = 0;
