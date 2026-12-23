@@ -87,7 +87,7 @@
     gap: .2rem .6rem; padding: .35rem .8rem; }
   #pad-l, #pad-r { display: none; }
   .pad-cam { grid-area: cam; display: flex; align-items: center; justify-content: center; place-self: stretch; min-height: 0; }
-  .pad-cam video { width: auto; height: 100%; max-width: 100%; }
+  .pad-cam :is(video, img) { width: auto; height: 100%; max-width: 100%; object-fit: contain; }
   .pad-cam button { background: var(--card); } /* the panel is the buttons' own fill */
   .pad > .pk { width: 40px; height: 22px; }
   .abxy { grid-template-columns: repeat(3, 22px); grid-template-rows: repeat(3, 22px); gap: 1px 4px; }
@@ -103,7 +103,7 @@
   box-shadow: inset 0 3px 10px rgb(0 0 0 / .1); }
 .stick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #ffe27a, var(--accent) 55%, #d39a00); box-shadow: 0 4px 10px rgb(0 0 0 / .28); }
-video { width: 100%; border-radius: 10px; background: #000; display: block; }
+video, img#cam { width: 100%; border-radius: 10px; background: #000; display: block; }
 .skills { display: flex; gap: .4rem; flex-wrap: wrap; }
 /* Segmented: one of a few, chosen. */
 .seg { display: inline-flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--fill); }

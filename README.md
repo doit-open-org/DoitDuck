@@ -12,8 +12,8 @@
 
 | 主控 | 连接板 | 系统 | 文档 |
 | --- | --- | --- | --- |
+| 四博 ESPP4-A（ESP32-P4） | ESPP4-A 连接板（[原理图](hardware/espp4a_adapter.pdf)） | ESP-IDF 6.2 | [ESPP4-A](docs/espp4a.md) |
 | 四博智联 Cove-610（Hi3516CV610） | CV610 连接板（[原理图](hardware/cv610_adapter.pdf)） | Linux，V610-App-SDK | [Cove-610](docs/v610.md) |
-| 四博 ESPP4-A（ESP32-P4） | ESPP4-A 连接板 | ESP-IDF 6.2 | 代码和文档在 `ESPP4-A` 分支 |
 
 连接板插在主控上，把主控串口转成半双工舵机总线，把电池电压降到 3.3 V，并引出 ToF 接口。
 
@@ -38,7 +38,7 @@
 
 ## 文档
 
-- [Cove-610 主控](docs/v610.md)
+- [ESPP4-A 主控](docs/espp4a.md) · [Cove-610 主控](docs/v610.md)
 - [使用和配置](docs/usage.md)
 - [训练动作模型](docs/training.md)
 - [IMU 小板固件](firmware/imu_board/README.md)
@@ -47,7 +47,7 @@
 
 ```text
 doitduck/              公共机器人组件：运动、校准、指令、语音、手势、ToF、小智
-firmware/main_board/   主控工程：V610/
+firmware/main_board/   主控工程：ESPP4-A/、V610/
 firmware/imu_board/    IMU 小板固件
 robots/                机身配置
 web/                   网页

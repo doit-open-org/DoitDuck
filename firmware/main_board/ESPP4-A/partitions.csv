@@ -1,0 +1,8 @@
+# 16 MB flash: two 4.25 MiB OTA app slots (with embedded web and voice prompts) and one unified LittleFS storage partition.
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,      0xa000,   0x5000
+otadata,  data, ota,      0xf000,   0x2000
+phy_init, data, phy,      0x11000,  0x1000
+ota_0,    app,  ota_0,    0x20000,  0x440000
+ota_1,    app,  ota_1,    0x460000, 0x440000
+storage,  data, littlefs, 0x8a0000, 0x760000

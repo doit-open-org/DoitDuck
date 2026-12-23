@@ -1,0 +1,13 @@
+# Static buffers of the shared code that no interrupt or DMA touches, in PSRAM: about 44 KB of internal RAM
+# otherwise (xiaozhi's audio backlog alone is 25 KB). The control loop's (motion, servos) stays internal.
+[scheme:doitduck_psram]
+entries:
+    bss -> extern_ram
+
+[mapping:doitduck_psram]
+archive: libdoitduck.a
+entries:
+    sound (doitduck_psram)
+    xiaozhi (doitduck_psram)
+    gamepad (doitduck_psram)
+    voice (doitduck_psram)

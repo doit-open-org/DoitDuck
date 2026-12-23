@@ -72,7 +72,7 @@ function html() {
     <div class="row"><h2 class="grow" data-i18n="control.camera"></h2>
       ${has('gesture') ? '<label class="row"><input type="checkbox" id="gesture"><span data-i18n="control.gesture"></span></label>' : ''}
       <button id="cam-btn" data-i18n="control.camera_on"></button></div>
-    <video id="cam" muted playsinline autoplay hidden></video>
+    ${info.board === 'espp4a' ? '<img id="cam" alt="" hidden>' : '<video id="cam" muted playsinline autoplay hidden></video>'}
   </section>
   ${voice ? `<section class="card voice landscape-hide">
     <div class="row"><span id="v-state" class="state grow"></span>
@@ -162,6 +162,39 @@ function toggleCamera() {
     $('#pad-cam-btn').hidden = false;
     return;
   }
+  // The ESPP4-A sends each frame as a JPEG: shown as it comes, with nothing buffered.
+  if (store.info.board === 'espp4a') {
+    const image = $('#cam'), ws = new WebSocket(`ws://${location.host}/video`);
+    ws.binaryType = 'arraybuffer';
+    let shown = null, next = null, busy = false;
+    const show = () => {
+      if (busy || !next) return;
+      busy = true;
+      const url = URL.createObjectURL(new Blob([next], {type: 'image/jpeg'}));
+      next = null;
+      image.onload = image.onerror = () => {
+        if (shown) URL.revokeObjectURL(shown);
+        shown = url;
+        busy = false;
+        show();
+      };
+      image.src = url;
+    };
+    // A frame that comes while the last is still being decoded replaces any waiting one: only the newest is shown.
+    ws.onmessage = e => { next = e.data; show(); };
+    const mine = cam = {stop() {
+      ws.onclose = ws.onmessage = null;
+      ws.close();
+      image.onload = image.onerror = null;
+      image.removeAttribute('src');
+      if (shown) URL.revokeObjectURL(shown);
+    }};
+    ws.onclose = () => { if (cam === mine) { toggleCamera(); toast(t('control.camera_failed')); } };
+    image.hidden = false;
+    $('#cam-btn').textContent = t('control.camera_off');
+    $('#pad-cam-btn').hidden = true;
+    return;
+  }
   if (!canPlay()) return toast(t('control.camera_unsupported'));
   const mine = cam = {}, v = $('#cam');
   v.hidden = false;
@@ -182,7 +215,7 @@ function placeCamera() {
   } else {
     $('#cam-btn').closest('section').append(v);
   }
-  v.play().catch(() => {});
+  if (v instanceof HTMLVideoElement) v.play().catch(() => {});
 }
 
 // The gamepad's legends and the lines under it, hidden at first, shown or hidden (remembered in this browser).
@@ -262,7 +295,10 @@ export function mount(root) {
   root.append(el);
   apply(el);
   padKeys();
-  if (has('gamepad')) rpc('pad.status').then(p => { padButtons = p.buttons; padKeys(); }).catch(() => {});
+  rpc(has('gamepad') ? 'pad.status' : 'config.get').then(p => {
+    padButtons = p.buttons || p.robot?.gamepad?.buttons || {};
+    padKeys();
+  }).catch(() => {});
   resets = [joystick($('#stick-l'), (x, y) => { sticks.l = [x, y]; }), joystick($('#stick-r'), (x, y) => { sticks.r = [x, y]; })];
   // The keys press while held, so a key can be held with one finger and a stick or key pressed with another.
   el.querySelectorAll('.pad [data-key]').forEach(k => {

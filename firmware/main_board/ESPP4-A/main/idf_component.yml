@@ -1,0 +1,16 @@
+dependencies:
+  idf: ">=6.2,<7.0"
+  espressif/cjson: "^1.7.19"
+  joltwallet/littlefs: "~1.23.4"
+  espressif/esp_video: "~2.5.0"
+  espressif/esp-sr: "~2.6.2"
+  espressif/esp_codec_dev: "~1.6.2"
+  espressif/esp_audio_codec: "^2.4.0"
+  espressif/esp_websocket_client: "^1.6.0"
+  espressif/mqtt: "^1.0.0"
+  espressif/hand_detect: "0.2.0"
+  espressif/hand_gesture_recognition: "0.2.1"
+  gc4023:
+    git: https://github.com/SmartArduino/ESPP4-A.git
+    path: components/gc4023
+    version: 1e981d9f159a1afb30bd5e41b0137344ce3916a6
